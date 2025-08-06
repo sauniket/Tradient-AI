@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Your custom styles can follow */
+body {
+  margin: 0;
+  font-family: 'Inter', Arial, sans-serif;
+  background: #f8f9fa;
+  color: #22223b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  color: #3a86ff;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+input, button, select, textarea {
+  font-family: inherit;
+}
