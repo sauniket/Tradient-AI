@@ -23,7 +23,7 @@ function RegisterPage() {
         email, password, firstName, lastName
       });
       login(res.data.data.token, res.data.data.user);
-      navigate('/');
+      // The login function will handle navigation to dashboard
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Registration failed');
     } finally {

@@ -6,7 +6,6 @@ const compression = require('compression');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
-const debug = require('debug')('app:server'); // Using debug module for more controlled logging
 
 // Import routes
 const authRoutes = require('./routes/auth');
@@ -19,8 +18,8 @@ const notificationRoutes = require('./routes/notifications');
 const analyticsRoutes = require('./routes/analytics');
 
 // Import middleware
-const errorHandler = require('./middleware/errorHandler');
-const authMiddleware = require('./middleware/auth');
+const { errorHandler } = require('./middleware/errorHandler');
+const { auth: authMiddleware } = require('./middleware/auth');
 
 // Import services
 const { initializeCronJobs } = require('./jobs/cronJobs');
@@ -35,7 +34,7 @@ app.use(compression());
 
 // CORS configuration
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  origin: process.env.CORS_ORIGIN || 'http://localhost:3001',
   credentials: true
 }));
 
@@ -101,7 +100,8 @@ app.use('*', (req, res) => {
 app.use(errorHandler);
 
 // Database connection
-// Database connection
+console.log("👉 Attempting to connect to MongoDB...");
+
 let retryCount = 0;
 const connectDB = async () => {
   try {
@@ -110,45 +110,42 @@ const connectDB = async () => {
       : process.env.MONGODB_URI;
 
     if (!mongoURI || typeof mongoURI !== 'string') {
-      throw new Error('MongoDB URI not found in environment variables');
+      console.log('⚠️ MongoDB URI not found, using in-memory storage');
+      return;
     }
 
     await mongoose.connect(mongoURI, {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
+      // Remove deprecated options
     });
 
     mongoose.connection.on('connected', () => {
-      debug('✅ MongoDB connected successfully');
+      console.log('✅ MongoDB connected successfully');
       retryCount = 0; // Reset retry count on successful connection
     });
 
     mongoose.connection.on('error', (err) => {
       console.error(`❌ MongoDB connection error: ${err.message}`);
+      console.log('⚠️ Falling back to in-memory storage');
     });
 
     mongoose.connection.on('disconnected', () => {
       console.log('❌ MongoDB disconnected');
-      // Implement retry only if not manually disconnected
-      if (retryCount < 5) { // Limit retry attempts
-        retryCount++;
-        console.log(`Attempting to reconnect MongoDB, attempt ${retryCount}...`);
-        setTimeout(connectDB, retryCount * 5000); // Exponential backoff
-      }
+      console.log('⚠️ Using in-memory storage as fallback');
+      // Don't exit process, just use in-memory storage
     });
   } catch (error) {
     console.error('❌ Error connecting to MongoDB:', error.message);
-    process.exit(1);
+    console.log('⚠️ Using in-memory storage as fallback');
+    // Don't exit process, continue with in-memory storage
   }
 };
-
 
 // Initialize services
 const initializeServices = async () => {
   try {
     // Initialize cron jobs
     await initializeCronJobs();
-    debug('✅ Cron jobs initialized');
+    console.log('✅ Cron jobs initialized');
     
   } catch (error) {
     console.error('❌ Service initialization error:', error.message);
@@ -158,7 +155,7 @@ const initializeServices = async () => {
 // Start server
 const startServer = async () => {
   try {
-    // Connect to database
+    // Try to connect to database (will fallback to in-memory if fails)
     await connectDB();
 
     // Initialize services
@@ -166,21 +163,24 @@ const startServer = async () => {
 
     // Start server
     const server = app.listen(PORT, () => {
-      debug(`🚀 Tradient AI Backend running on port ${PORT}`);
-      debug(`📊 Environment: ${process.env.NODE_ENV}`);
-      debug(`🔗 API Base URL: http://localhost:${PORT}/api/${apiVersion}`);
+      console.log(`🚀 Tradient AI Backend running on port ${PORT}`);
+      console.log(`📊 Environment: ${process.env.NODE_ENV}`);
+      console.log(`🔗 API Base URL: http://localhost:${PORT}/api/${apiVersion}`);
+      console.log(`💾 Storage: ${mongoose.connection.readyState === 1 ? 'MongoDB' : 'In-Memory'}`);
     });
 
     // Initialize Socket.IO after server starts
     initializeSocket(server);
-    debug('✅ Socket.IO initialized');
+    console.log('✅ Socket.IO initialized');
 
     // Graceful shutdown
     process.on('SIGTERM', () => {
       console.log('SIGTERM received, shutting down gracefully');
       server.close(() => {
-        debug('Process terminated');
-        mongoose.connection.close();
+        console.log('Process terminated');
+        if (mongoose.connection.readyState === 1) {
+          mongoose.connection.close();
+        }
       });
     });
     
