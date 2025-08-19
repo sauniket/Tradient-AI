@@ -1,11 +1,12 @@
 import axios from 'axios';
 
+// Create Axios instance
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1',
   timeout: 10000,
 });
 
-// Add auth token to requests
+// Request interceptor
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -17,16 +18,24 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Handle auth errors
+// Response interceptor
 api.interceptors.response.use(
-  (response) => response,
+  (response) => response.data, // auto-return only data
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+
+    if (status === 401 && !window.location.pathname.includes('/login')) {
       localStorage.removeItem('token');
       window.location.href = '/login';
     }
+
+    console.error(
+      'API Error:',
+      error.response?.data || error.message || 'Unknown Error'
+    );
+
     return Promise.reject(error);
   }
 );
 
-export default api; 
+export default api;

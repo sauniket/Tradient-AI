@@ -1,138 +1,112 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const { asyncHandler, AppError } = require('../middleware/errorHandler');
 const { validatePrediction } = require('../utils/validation');
 const { getPrediction } = require('../services/predictionAPI');
+const User = require('../models/User');
 
 const router = express.Router();
+const dbOn = () => mongoose.connection.readyState === 1;
 
-// @route   GET /api/v1/predictions/:symbol
-// @desc    Get AI prediction for a stock
-// @access  Public
+// ✅ Get prediction
 router.get('/:symbol', asyncHandler(async (req, res) => {
   const { symbol } = req.params;
   const { error } = validatePrediction(req.query);
-  
-  if (error) {
-    throw new AppError(error.details[0].message, 400, 'VALIDATION_ERROR');
-  }
-
-  if (!symbol) {
-    throw new AppError('Stock symbol is required', 400, 'SYMBOL_REQUIRED');
-  }
+  if (error) throw new AppError(error.details[0].message, 400);
+  if (!symbol) throw new AppError('Stock symbol is required', 400);
 
   const { horizon = '7d' } = req.query;
-  
+
   try {
     const prediction = await getPrediction(symbol, horizon);
-
-    res.json({
-      success: true,
-      data: { prediction }
-    });
-  } catch (error) {
-    // If ML service is not available, return mock data
-    if (error.code === 'SERVICE_UNAVAILABLE') {
-      const mockPrediction = {
-        symbol: symbol.toUpperCase(),
-        horizon,
-        predictions: {
-          [horizon]: {
-            price: Math.random() * 100 + 50,
-            confidence: Math.random() * 0.3 + 0.7,
-            trend: Math.random() > 0.5 ? 'up' : 'down',
-            timestamp: new Date().toISOString()
-          }
-        },
-        note: 'Mock prediction - ML service unavailable'
-      };
-
-      res.json({
-        success: true,
-        data: { prediction: mockPrediction }
-      });
-    } else {
-      throw error;
+    if (!dbOn()) {
+      // Save to offline store
+      const user = await User.findById(req.user?._id);
+      if (user) {
+        user.preferences.predictions = user.preferences.predictions || {};
+        user.preferences.predictions[symbol.toUpperCase()] = prediction;
+        await user.save();
+      }
     }
+    return res.json({ success: true, data: { prediction } });
+  } catch (err) {
+    console.warn(`Prediction service offline for ${symbol}:`, err.message);
+    // Try offline store
+    const user = await User.findById(req.user?._id);
+    const offline = user?.preferences?.predictions?.[symbol.toUpperCase()];
+    if (offline) {
+      return res.json({ success: true, data: { prediction: offline, note: 'Offline cached prediction' } });
+    }
+    // Fallback mock
+    const mockPrediction = {
+      symbol: symbol.toUpperCase(),
+      horizon,
+      predictions: {
+        [horizon]: {
+          price: Math.random() * 100 + 50,
+          confidence: Math.random() * 0.3 + 0.7,
+          trend: Math.random() > 0.5 ? 'up' : 'down',
+          timestamp: new Date().toISOString()
+        }
+      },
+      note: 'Mock prediction - Service unavailable'
+    };
+    res.json({ success: true, data: { prediction: mockPrediction } });
   }
 }));
 
-// @route   POST /api/v1/predictions/batch
-// @desc    Get predictions for multiple stocks
-// @access  Public
+// ✅ Batch predictions
 router.post('/batch', asyncHandler(async (req, res) => {
   const { symbols, horizon = '7d' } = req.body;
+  if (!symbols || !Array.isArray(symbols) || !symbols.length) throw new AppError('Symbols array is required', 400);
+  if (symbols.length > 10) throw new AppError('Max 10 symbols per request', 400);
 
-  if (!symbols || !Array.isArray(symbols) || symbols.length === 0) {
-    throw new AppError('Symbols array is required', 400, 'SYMBOLS_REQUIRED');
-  }
-
-  if (symbols.length > 10) {
-    throw new AppError('Maximum 10 symbols allowed per request', 400, 'TOO_MANY_SYMBOLS');
-  }
-
-  const predictions = [];
-
-  for (const symbol of symbols) {
+  const results = [];
+  for (const s of symbols) {
     try {
-      const prediction = await getPrediction(symbol, horizon);
-      predictions.push(prediction);
-    } catch (error) {
-      // Skip failed predictions
-      console.error(`Failed to get prediction for ${symbol}:`, error.message);
+      const p = await getPrediction(s, horizon);
+      results.push(p);
+    } catch (e) {
+      console.warn(`Prediction failed for ${s}:`, e.message);
     }
   }
-
-  res.json({
-    success: true,
-    data: { predictions }
-  });
+  res.json({ success: true, data: { predictions: results } });
 }));
 
-// @route   GET /api/v1/predictions/history/:symbol
-// @desc    Get prediction history for a stock
-// @access  Public
+// ✅ Prediction history
 router.get('/history/:symbol', asyncHandler(async (req, res) => {
   const { symbol } = req.params;
   const { limit = 50, offset = 0 } = req.query;
+  if (!symbol) throw new AppError('Stock symbol is required', 400);
 
-  if (!symbol) {
-    throw new AppError('Stock symbol is required', 400, 'SYMBOL_REQUIRED');
+  if (!dbOn()) {
+    const user = await User.findById(req.user?._id);
+    const offlineHist = user?.preferences?.predictionsHistory?.[symbol.toUpperCase()] || [];
+    return res.json({
+      success: true,
+      data: { symbol: symbol.toUpperCase(), history: offlineHist.slice(offset, offset + limit), total: offlineHist.length, limit: +limit, offset: +offset }
+    });
   }
 
-  // TODO: Implement prediction history from database
-  // For now, return empty history
-  res.json({
-    success: true,
-    data: {
-      symbol: symbol.toUpperCase(),
-      history: [],
-      total: 0,
-      limit: parseInt(limit),
-      offset: parseInt(offset)
-    }
-  });
+  // TODO: Implement DB-backed history
+  res.json({ success: true, data: { symbol: symbol.toUpperCase(), history: [], total: 0, limit: +limit, offset: +offset } });
 }));
 
-// @route   GET /api/v1/predictions/accuracy
-// @desc    Get prediction accuracy metrics
-// @access  Public
+// ✅ Accuracy
 router.get('/accuracy', asyncHandler(async (req, res) => {
-  // TODO: Implement accuracy calculation from historical predictions
+  if (!dbOn()) {
+    return res.json({
+      success: true,
+      data: { accuracy: { overall: 0, byHorizon: {}, bySymbol: {}, note: 'Offline mode' } }
+    });
+  }
   const accuracy = {
     overall: 0.75,
-    byHorizon: {
-      '1d': 0.82,
-      '7d': 0.75,
-      '30d': 0.68
-    },
+    byHorizon: { '1d': 0.82, '7d': 0.75, '30d': 0.68 },
     bySymbol: {},
     lastUpdated: new Date().toISOString()
   };
-
-  res.json({
-    success: true,
-    data: { accuracy }
-  });
+  res.json({ success: true, data: { accuracy } });
 }));
 
-module.exports = router; 
+module.exports = router;

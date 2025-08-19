@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../api/axios';
 
 const AuthContext = createContext();
 
@@ -11,32 +11,43 @@ export function AuthProvider({ children }) {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (token) {
-      axios.get(`${import.meta.env.VITE_API_BASE_URL}/auth/profile`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-        .then(res => {
-          setUser(res.data.data.user);
-          // Redirect to dashboard if user is on landing page
-          if (window.location.pathname === '/') {
-            navigate('/dashboard');
-          }
-        })
-        .catch(() => {
-          setUser(null);
-          setToken(null);
-          localStorage.removeItem('token');
-        })
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
+    const fetchProfile = async () => {
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await api.get('/auth/profile');
+        setUser(res.data.user);
+
+        // Redirect to dashboard if user is on landing page
+        if (window.location.pathname === '/') {
+          navigate('/dashboard');
+        }
+      } catch (error) {
+        const status = error?.response?.status;
+
+        if (status === 401 || status === 403) {
+          // Token invalid → clear session
+          logout();
+        } else if (!navigator.onLine) {
+          console.warn('⚠️ Offline mode: keeping existing session');
+        } else {
+          console.error('Profile fetch error:', error.message);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProfile();
   }, [token, navigate]);
 
-  const login = (token, user) => {
-    setToken(token);
-    setUser(user);
-    localStorage.setItem('token', token);
+  const login = (newToken, userData) => {
+    setToken(newToken);
+    setUser(userData);
+    localStorage.setItem('token', newToken);
     navigate('/dashboard');
   };
 
@@ -56,4 +67,4 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   return useContext(AuthContext);
-} 
+}

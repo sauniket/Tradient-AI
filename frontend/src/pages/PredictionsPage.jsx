@@ -1,16 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import Navbar from '../components/Navbar';
-import Card from '../components/Card';
-import Loader from '../components/Loader';
-import api from '../api/axios';
-import styles from '../styles/Predictions.module.css';
+import React, { useState, useEffect } from "react";
+import Navbar from "../components/Navbar";
+import Loader from "../components/Loader";
+import api from "../api/axios";
 
 function PredictionsPage() {
   const [predictions, setPredictions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedStock, setSelectedStock] = useState('');
-  const [stockSearch, setStockSearch] = useState('');
+  const [stockSearch, setStockSearch] = useState("");
 
   useEffect(() => {
     fetchPredictions();
@@ -19,10 +16,12 @@ function PredictionsPage() {
   const fetchPredictions = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/predictions');
+      const response = await api.get("/predictions");
       setPredictions(response.data.data.predictions);
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Failed to fetch predictions');
+      setError(
+        err.response?.data?.error?.message || "Failed to fetch predictions"
+      );
     } finally {
       setLoading(false);
     }
@@ -31,38 +30,41 @@ function PredictionsPage() {
   const getPredictionForStock = async (symbol) => {
     try {
       setLoading(true);
-      const response = await api.post('/predictions/generate', { symbol });
+      const response = await api.post("/predictions/generate", { symbol });
       const newPrediction = response.data.data.prediction;
-      setPredictions(prev => [newPrediction, ...prev]);
-      setSelectedStock('');
-      setStockSearch('');
+      setPredictions((prev) => [newPrediction, ...prev]);
+      setStockSearch("");
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Failed to generate prediction');
+      setError(
+        err.response?.data?.error?.message || "Failed to generate prediction"
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
+  const formatCurrency = (amount) =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
     }).format(amount);
-  };
 
-  const formatPercentage = (value) => {
-    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
-  };
+  const formatPercentage = (value) =>
+    `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 
-  const getConfidenceColor = (confidence) => {
-    if (confidence >= 80) return '#10b981';
-    if (confidence >= 60) return '#f59e0b';
-    return '#ef4444';
-  };
+  const getConfidenceColor = (confidence) =>
+    confidence >= 80
+      ? "text-green-400"
+      : confidence >= 60
+      ? "text-yellow-400"
+      : "text-red-400";
 
-  const getPredictionColor = (prediction) => {
-    return prediction === 'BUY' ? '#10b981' : prediction === 'SELL' ? '#ef4444' : '#6b7280';
-  };
+  const getPredictionColor = (prediction) =>
+    prediction === "BUY"
+      ? "bg-green-500"
+      : prediction === "SELL"
+      ? "bg-red-500"
+      : "bg-gray-500";
 
   if (loading && predictions.length === 0) {
     return (
@@ -76,133 +78,128 @@ function PredictionsPage() {
   return (
     <>
       <Navbar />
-      <div style={{ maxWidth: 1200, margin: '2rem auto', padding: '1rem' }}>
-        <h1>AI Predictions</h1>
-        <p style={{ color: '#6b7280', marginBottom: '2rem' }}>
-          Get AI-powered predictions for your stocks using advanced machine learning models.
+      <div className="max-w-7xl mx-auto px-4 py-6 text-gray-100">
+        <h1 className="text-2xl font-bold mb-2">AI Predictions</h1>
+        <p className="text-gray-400 mb-6">
+          Get AI-powered predictions for your stocks using advanced ML models.
         </p>
 
         {/* Generate New Prediction */}
-        <Card title="Generate New Prediction">
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+        <div className="bg-gray-800 rounded-lg p-4 mb-6 shadow">
+          <h2 className="text-lg font-semibold mb-3">
+            Generate New Prediction
+          </h2>
+          <div className="flex gap-3">
             <input
               type="text"
               placeholder="Enter stock symbol (e.g., AAPL)"
               value={stockSearch}
               onChange={(e) => setStockSearch(e.target.value)}
-              style={{
-                flex: 1,
-                padding: '0.75rem',
-                border: '1px solid #d1d5db',
-                borderRadius: '6px',
-                fontSize: '1rem'
-              }}
+              className="flex-1 bg-gray-900 text-gray-100 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <button
               onClick={() => getPredictionForStock(stockSearch.toUpperCase())}
               disabled={!stockSearch.trim() || loading}
-              style={{
-                background: '#3a86ff',
-                color: '#fff',
-                border: 'none',
-                padding: '0.75rem 1.5rem',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontSize: '1rem'
-              }}
+              className="bg-blue-600 hover:bg-blue-500 px-5 py-2 rounded-lg text-white font-medium transition disabled:opacity-50"
             >
-              {loading ? 'Generating...' : 'Generate Prediction'}
+              {loading ? "Generating..." : "Generate"}
             </button>
           </div>
-        </Card>
+        </div>
 
         {error && (
-          <div style={{ 
-            background: '#fef2f2', 
-            color: '#dc2626', 
-            padding: '1rem', 
-            borderRadius: '6px', 
-            marginBottom: '1rem' 
-          }}>
+          <div className="bg-red-900 text-red-300 px-4 py-2 rounded-lg mb-4">
             {error}
           </div>
         )}
 
         {/* Predictions List */}
-        <Card title="Recent Predictions">
+        <div className="bg-gray-800 rounded-lg p-4 shadow">
+          <h2 className="text-lg font-semibold mb-4">Recent Predictions</h2>
           {predictions.length > 0 ? (
-            <div className={styles.predictionsGrid}>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
               {predictions.map((prediction) => (
-                <div key={prediction._id} className={styles.predictionCard}>
-                  <div className={styles.predictionHeader}>
-                    <h3>{prediction.symbol}</h3>
-                    <span 
-                      className={styles.predictionType}
-                      style={{ backgroundColor: getPredictionColor(prediction.prediction) }}
+                <div
+                  key={prediction._id}
+                  className="bg-gray-900 rounded-lg p-4 shadow hover:shadow-lg transition"
+                >
+                  {/* Header */}
+                  <div className="flex justify-between items-center mb-3">
+                    <h3 className="text-xl font-bold">{prediction.symbol}</h3>
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-bold ${getPredictionColor(
+                        prediction.prediction
+                      )}`}
                     >
                       {prediction.prediction}
                     </span>
                   </div>
-                  
-                  <div className={styles.predictionDetails}>
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Current Price:</span>
-                      <span className={styles.value}>{formatCurrency(prediction.currentPrice)}</span>
+
+                  {/* Details */}
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Current Price:</span>
+                      <span>{formatCurrency(prediction.currentPrice)}</span>
                     </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Predicted Price:</span>
-                      <span className={styles.value}>{formatCurrency(prediction.predictedPrice)}</span>
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Predicted Price:</span>
+                      <span>{formatCurrency(prediction.predictedPrice)}</span>
                     </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Expected Return:</span>
-                      <span 
-                        className={styles.value}
-                        style={{ color: prediction.expectedReturn >= 0 ? '#10b981' : '#ef4444' }}
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Expected Return:</span>
+                      <span
+                        className={
+                          prediction.expectedReturn >= 0
+                            ? "text-green-400"
+                            : "text-red-400"
+                        }
                       >
                         {formatPercentage(prediction.expectedReturn)}
                       </span>
                     </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Confidence:</span>
-                      <span 
-                        className={styles.value}
-                        style={{ color: getConfidenceColor(prediction.confidence) }}
-                      >
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Confidence:</span>
+                      <span className={getConfidenceColor(prediction.confidence)}>
                         {prediction.confidence}%
                       </span>
                     </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Time Horizon:</span>
-                      <span className={styles.value}>{prediction.timeHorizon}</span>
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Time Horizon:</span>
+                      <span>{prediction.timeHorizon}</span>
                     </div>
                   </div>
-                  
-                  <div className={styles.predictionFactors}>
-                    <h4>Key Factors:</h4>
-                    <ul>
-                      {prediction.factors.map((factor, index) => (
-                        <li key={index}>{factor}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  
-                  <div className={styles.predictionFooter}>
-                    <small>Generated: {new Date(prediction.createdAt).toLocaleDateString()}</small>
+
+                  {/* Factors */}
+                  {prediction.factors?.length > 0 && (
+                    <div className="mt-3">
+                      <h4 className="text-sm font-semibold text-gray-300">
+                        Key Factors:
+                      </h4>
+                      <ul className="list-disc list-inside text-gray-400 text-xs mt-1">
+                        {prediction.factors.map((factor, index) => (
+                          <li key={index}>{factor}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Footer */}
+                  <div className="mt-3 text-xs text-gray-500">
+                    Generated:{" "}
+                    {new Date(prediction.createdAt).toLocaleDateString()}
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <p>No predictions available. Generate your first prediction above!</p>
+            <p className="text-gray-400 text-sm">
+              No predictions available. Generate your first prediction above!
+            </p>
           )}
-        </Card>
+        </div>
       </div>
     </>
   );
 }
 
-export default PredictionsPage; 
+export default PredictionsPage;

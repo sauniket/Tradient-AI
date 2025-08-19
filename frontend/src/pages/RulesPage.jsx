@@ -1,23 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import Navbar from '../components/Navbar';
-import Card from '../components/Card';
-import Loader from '../components/Loader';
-import api from '../api/axios';
-import styles from '../styles/Rules.module.css';
+import React, { useState, useEffect } from "react";
+import Navbar from "../components/Navbar";
+import api from "../api/axios";
 
 function RulesPage() {
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [newRule, setNewRule] = useState({
-    name: '',
-    symbol: '',
-    condition: 'PRICE_ABOVE',
-    value: '',
-    action: 'BUY',
+    name: "",
+    symbol: "",
+    condition: "PRICE_ABOVE",
+    value: "",
+    action: "BUY",
     quantity: 1,
-    enabled: true
+    enabled: true,
   });
 
   useEffect(() => {
@@ -27,10 +24,11 @@ function RulesPage() {
   const fetchRules = async () => {
     try {
       setLoading(true);
-      const response = await api.get('/rules');
+      setError("");
+      const response = await api.get("/rules");
       setRules(response.data.data.rules);
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Failed to fetch rules');
+      setError(err.response?.data?.error?.message || "Failed to fetch rules");
     } finally {
       setLoading(false);
     }
@@ -38,78 +36,72 @@ function RulesPage() {
 
   const addRule = async (ruleData) => {
     try {
-      const response = await api.post('/rules', ruleData);
+      const response = await api.post("/rules", ruleData);
       const newRule = response.data.data.rule;
-      setRules(prev => [newRule, ...prev]);
+      setRules((prev) => [newRule, ...prev]);
       setShowAddForm(false);
       setNewRule({
-        name: '',
-        symbol: '',
-        condition: 'PRICE_ABOVE',
-        value: '',
-        action: 'BUY',
+        name: "",
+        symbol: "",
+        condition: "PRICE_ABOVE",
+        value: "",
+        action: "BUY",
         quantity: 1,
-        enabled: true
+        enabled: true,
       });
-      return { success: true };
+      setError("");
     } catch (err) {
-      return { 
-        success: false, 
-        error: err.response?.data?.error?.message || 'Failed to add rule' 
-      };
+      setError(err.response?.data?.error?.message || "Failed to add rule");
     }
   };
 
   const toggleRule = async (ruleId, enabled) => {
     try {
       await api.patch(`/rules/${ruleId}`, { enabled });
-      setRules(prev => prev.map(rule => 
-        rule._id === ruleId ? { ...rule, enabled } : rule
-      ));
+      setRules((prev) =>
+        prev.map((rule) =>
+          rule._id === ruleId ? { ...rule, enabled } : rule
+        )
+      );
+      setError("");
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Failed to update rule');
+      setError(err.response?.data?.error?.message || "Failed to update rule");
     }
   };
 
   const deleteRule = async (ruleId) => {
     try {
       await api.delete(`/rules/${ruleId}`);
-      setRules(prev => prev.filter(rule => rule._id !== ruleId));
+      setRules((prev) => prev.filter((rule) => rule._id !== ruleId));
+      setError("");
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Failed to delete rule');
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const result = await addRule(newRule);
-    if (!result.success) {
-      setError(result.error);
+      setError(err.response?.data?.error?.message || "Failed to delete rule");
     }
   };
 
   const getConditionText = (condition) => {
     const conditions = {
-      'PRICE_ABOVE': 'Price Above',
-      'PRICE_BELOW': 'Price Below',
-      'PRICE_CHANGE_ABOVE': 'Price Change Above',
-      'PRICE_CHANGE_BELOW': 'Price Change Below',
-      'VOLUME_ABOVE': 'Volume Above',
-      'RSI_ABOVE': 'RSI Above',
-      'RSI_BELOW': 'RSI Below'
+      PRICE_ABOVE: "Price Above",
+      PRICE_BELOW: "Price Below",
+      PRICE_CHANGE_ABOVE: "Price Change Above",
+      PRICE_CHANGE_BELOW: "Price Change Below",
+      VOLUME_ABOVE: "Volume Above",
+      RSI_ABOVE: "RSI Above",
+      RSI_BELOW: "RSI Below",
     };
     return conditions[condition] || condition;
   };
 
-  const getActionColor = (action) => {
-    return action === 'BUY' ? '#10b981' : '#ef4444';
-  };
+  const getActionColor = (action) =>
+    action === "BUY" ? "bg-green-600/30 text-green-500" : "bg-red-600/30 text-red-500";
 
-  if (loading && rules.length === 0) {
+  if (loading) {
     return (
       <>
         <Navbar />
-        <Loader />
+        <div className="bg-gray-900 min-h-screen flex items-center justify-center text-gray-200">
+          <span className="text-lg font-medium">Loading rules...</span>
+        </div>
       </>
     );
   }
@@ -117,215 +109,217 @@ function RulesPage() {
   return (
     <>
       <Navbar />
-      <div style={{ maxWidth: 1200, margin: '2rem auto', padding: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-          <div>
-            <h1>Trading Rules</h1>
-            <p style={{ color: '#6b7280' }}>
-              Set up automated trading rules based on market conditions.
-            </p>
-          </div>
-          <button 
-            onClick={() => setShowAddForm(true)}
-            style={{
-              background: '#3a86ff',
-              color: '#fff',
-              border: 'none',
-              padding: '0.75rem 1.5rem',
-              borderRadius: '6px',
-              cursor: 'pointer'
-            }}
+      <div className="bg-gray-900 min-h-screen text-gray-200 px-6 py-8">
+        <div className="flex justify-between items-center mb-8">
+          <h1 className="text-3xl font-bold text-green-400">Trading Rules</h1>
+          <button
+            onClick={() => setShowAddForm((prev) => !prev)}
+            className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition"
           >
-            Add Rule
+            {showAddForm ? "Cancel" : "Add New Rule"}
           </button>
         </div>
 
         {error && (
-          <div style={{ 
-            background: '#fef2f2', 
-            color: '#dc2626', 
-            padding: '1rem', 
-            borderRadius: '6px', 
-            marginBottom: '1rem' 
-          }}>
+          <div className="bg-red-600/20 border border-red-600 text-red-400 p-4 rounded mb-6">
             {error}
           </div>
         )}
 
         {/* Add Rule Form */}
         {showAddForm && (
-          <Card title="Add New Rule">
-            <form onSubmit={handleSubmit} className={styles.ruleForm}>
-              <div className={styles.formRow}>
-                <div className={styles.formGroup}>
-                  <label>Rule Name</label>
-                  <input
-                    type="text"
-                    value={newRule.name}
-                    onChange={(e) => setNewRule({...newRule, name: e.target.value})}
-                    required
-                  />
-                </div>
-                <div className={styles.formGroup}>
-                  <label>Stock Symbol</label>
-                  <input
-                    type="text"
-                    value={newRule.symbol}
-                    onChange={(e) => setNewRule({...newRule, symbol: e.target.value.toUpperCase()})}
-                    placeholder="e.g., AAPL"
-                    required
-                  />
-                </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addRule(newRule);
+            }}
+            className="bg-gray-800 border border-gray-700 rounded-lg shadow p-6 mb-6"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div>
+                <label className="block mb-1 font-semibold" htmlFor="name">
+                  Rule Name
+                </label>
+                <input
+                  id="name"
+                  type="text"
+                  value={newRule.name}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, name: e.target.value }))
+                  }
+                  required
+                  className="w-full rounded bg-gray-700 border border-gray-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
               </div>
 
-              <div className={styles.formRow}>
-                <div className={styles.formGroup}>
-                  <label>Condition</label>
-                  <select
-                    value={newRule.condition}
-                    onChange={(e) => setNewRule({...newRule, condition: e.target.value})}
-                  >
-                    <option value="PRICE_ABOVE">Price Above</option>
-                    <option value="PRICE_BELOW">Price Below</option>
-                    <option value="PRICE_CHANGE_ABOVE">Price Change Above</option>
-                    <option value="PRICE_CHANGE_BELOW">Price Change Below</option>
-                    <option value="VOLUME_ABOVE">Volume Above</option>
-                    <option value="RSI_ABOVE">RSI Above</option>
-                    <option value="RSI_BELOW">RSI Below</option>
-                  </select>
-                </div>
-                <div className={styles.formGroup}>
-                  <label>Value</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={newRule.value}
-                    onChange={(e) => setNewRule({...newRule, value: e.target.value})}
-                    required
-                  />
-                </div>
+              <div>
+                <label className="block mb-1 font-semibold" htmlFor="symbol">
+                  Symbol
+                </label>
+                <input
+                  id="symbol"
+                  type="text"
+                  value={newRule.symbol}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, symbol: e.target.value.toUpperCase() }))
+                  }
+                  required
+                  className="w-full rounded bg-gray-700 border border-gray-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
               </div>
 
-              <div className={styles.formRow}>
-                <div className={styles.formGroup}>
-                  <label>Action</label>
-                  <select
-                    value={newRule.action}
-                    onChange={(e) => setNewRule({...newRule, action: e.target.value})}
-                  >
-                    <option value="BUY">Buy</option>
-                    <option value="SELL">Sell</option>
-                  </select>
-                </div>
-                <div className={styles.formGroup}>
-                  <label>Quantity</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newRule.quantity}
-                    onChange={(e) => setNewRule({...newRule, quantity: parseInt(e.target.value)})}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className={styles.formActions}>
-                <button type="submit" className={styles.submitBtn}>
-                  Create Rule
-                </button>
-                <button 
-                  type="button" 
-                  onClick={() => setShowAddForm(false)}
-                  className={styles.cancelBtn}
+              <div>
+                <label className="block mb-1 font-semibold" htmlFor="condition">
+                  Condition
+                </label>
+                <select
+                  id="condition"
+                  value={newRule.condition}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, condition: e.target.value }))
+                  }
+                  className="w-full rounded bg-gray-700 border border-gray-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
                 >
-                  Cancel
-                </button>
+                  <option value="PRICE_ABOVE">Price Above</option>
+                  <option value="PRICE_BELOW">Price Below</option>
+                  <option value="PRICE_CHANGE_ABOVE">Price Change Above</option>
+                  <option value="PRICE_CHANGE_BELOW">Price Change Below</option>
+                  <option value="VOLUME_ABOVE">Volume Above</option>
+                  <option value="RSI_ABOVE">RSI Above</option>
+                  <option value="RSI_BELOW">RSI Below</option>
+                </select>
               </div>
-            </form>
-          </Card>
+
+              <div>
+                <label className="block mb-1 font-semibold" htmlFor="value">
+                  Value
+                </label>
+                <input
+                  id="value"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={newRule.value}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, value: e.target.value }))
+                  }
+                  required
+                  className="w-full rounded bg-gray-700 border border-gray-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1 font-semibold" htmlFor="action">
+                  Action
+                </label>
+                <select
+                  id="action"
+                  value={newRule.action}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, action: e.target.value }))
+                  }
+                  className="w-full rounded bg-gray-700 border border-gray-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+                >
+                  <option value="BUY">BUY</option>
+                  <option value="SELL">SELL</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block mb-1 font-semibold" htmlFor="quantity">
+                  Quantity
+                </label>
+                <input
+                  id="quantity"
+                  type="number"
+                  min="1"
+                  value={newRule.quantity}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, quantity: Number(e.target.value) }))
+                  }
+                  required
+                  className="w-full rounded bg-gray-700 border border-gray-600 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+
+              <div className="flex items-center space-x-2 mt-6">
+                <input
+                  id="enabled"
+                  type="checkbox"
+                  checked={newRule.enabled}
+                  onChange={(e) =>
+                    setNewRule((prev) => ({ ...prev, enabled: e.target.checked }))
+                  }
+                  className="rounded focus:ring-green-500"
+                />
+                <label htmlFor="enabled" className="font-semibold">
+                  Enabled
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="mt-6 bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg transition"
+            >
+              Add Rule
+            </button>
+          </form>
         )}
 
         {/* Rules List */}
-        <Card title="Your Trading Rules">
-          {rules.length > 0 ? (
-            <div className={styles.rulesGrid}>
+        <div className="bg-gray-800 border border-gray-700 rounded-lg shadow p-6">
+          {rules.length === 0 ? (
+            <p className="text-gray-400 italic">No trading rules found.</p>
+          ) : (
+            <ul className="divide-y divide-gray-700">
               {rules.map((rule) => (
-                <div key={rule._id} className={styles.ruleCard}>
-                  <div className={styles.ruleHeader}>
-                    <h3>{rule.name}</h3>
-                    <div className={styles.ruleStatus}>
-                      <span 
-                        className={styles.status}
-                        style={{ backgroundColor: rule.enabled ? '#10b981' : '#6b7280' }}
+                <li
+                  key={rule._id}
+                  className="flex justify-between items-center py-4"
+                >
+                  <div>
+                    <p className="font-semibold text-lg">{rule.name}</p>
+                    <p className="text-gray-400 text-sm">
+                      {rule.symbol.toUpperCase()} - {getConditionText(rule.condition)}{" "}
+                      {rule.value} -{" "}
+                      <span
+                        className={`px-2 py-1 rounded text-sm font-semibold ${getActionColor(
+                          rule.action
+                        )}`}
                       >
-                        {rule.enabled ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
+                        {rule.action}
+                      </span>{" "}
+                      × {rule.quantity}
+                    </p>
                   </div>
-                  
-                  <div className={styles.ruleDetails}>
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Symbol:</span>
-                      <span className={styles.value}>{rule.symbol}</span>
-                    </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Condition:</span>
-                      <span className={styles.value}>
-                        {getConditionText(rule.condition)} {rule.value}
-                      </span>
-                    </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Action:</span>
-                      <span 
-                        className={styles.value}
-                        style={{ color: getActionColor(rule.action) }}
-                      >
-                        {rule.action} {rule.quantity} shares
-                      </span>
-                    </div>
-                    
-                    <div className={styles.detail}>
-                      <span className={styles.label}>Executions:</span>
-                      <span className={styles.value}>{rule.executionCount || 0}</span>
-                    </div>
-                  </div>
-                  
-                  <div className={styles.ruleActions}>
-                    <button 
+
+                  <div className="flex items-center space-x-4">
+                    <button
                       onClick={() => toggleRule(rule._id, !rule.enabled)}
-                      className={styles.toggleBtn}
-                      style={{ 
-                        backgroundColor: rule.enabled ? '#ef4444' : '#10b981' 
-                      }}
+                      className={`px-3 py-1 rounded text-sm font-semibold border transition ${
+                        rule.enabled
+                          ? "bg-green-600 border-green-600 text-green-100 hover:bg-green-700"
+                          : "bg-gray-700 border-gray-600 text-gray-400 hover:bg-gray-600"
+                      }`}
                     >
-                      {rule.enabled ? 'Disable' : 'Enable'}
+                      {rule.enabled ? "Enabled" : "Disabled"}
                     </button>
-                    <button 
+                    <button
                       onClick={() => deleteRule(rule._id)}
-                      className={styles.deleteBtn}
+                      className="px-3 py-1 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 text-white transition"
                     >
                       Delete
                     </button>
                   </div>
-                  
-                  <div className={styles.ruleFooter}>
-                    <small>Created: {new Date(rule.createdAt).toLocaleDateString()}</small>
-                    {rule.lastExecuted && (
-                      <small>Last executed: {new Date(rule.lastExecuted).toLocaleDateString()}</small>
-                    )}
-                  </div>
-                </div>
+                </li>
               ))}
-            </div>
-          ) : (
-            <p>No trading rules set up yet. Create your first rule to get started!</p>
+            </ul>
           )}
-        </Card>
+        </div>
       </div>
     </>
   );
 }
 
-export default RulesPage; 
+export default RulesPage;

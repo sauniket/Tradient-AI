@@ -5,98 +5,69 @@ const bcrypt = require('bcryptjs');
 const users = new Map();
 
 const userSchema = new mongoose.Schema({
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    lowercase: true,
-    trim: true
-  },
-  password: {
-    type: String,
-    required: true,
-    minlength: 6
-  },
-  firstName: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  lastName: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  isEmailVerified: {
-    type: Boolean,
-    default: false
-  },
-  isActive: {
-    type: Boolean,
-    default: true
-  },
-  isLocked: {
-    type: Boolean,
-    default: false
-  },
-  loginAttempts: {
-    type: Number,
-    default: 0
-  },
-  lockUntil: {
-    type: Date
-  },
-  lastLogin: {
-    type: Date
-  },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  password: { type: String, required: true, minlength: 6 },
+  firstName: { type: String, required: true, trim: true },
+  lastName: { type: String, required: true, trim: true },
+  isEmailVerified: { type: Boolean, default: false },
+  isActive: { type: Boolean, default: true },
+  isLocked: { type: Boolean, default: false },
+  loginAttempts: { type: Number, default: 0 },
+  lockUntil: { type: Date },
+  lastLogin: { type: Date },
   passwordResetToken: String,
   passwordResetExpires: Date,
+
   preferences: {
-    theme: {
-      type: String,
-      enum: ['light', 'dark'],
-      default: 'light'
-    },
+    theme: { type: String, enum: ['light', 'dark'], default: 'light' },
     notifications: {
       email: { type: Boolean, default: true },
-      push: { type: Boolean, default: false }
+      push: { type: Boolean, default: false },
+      tradeAlerts: { type: Boolean, default: true },
+      marketUpdates: { type: Boolean, default: true }
     },
     tradingPreferences: {
-      riskTolerance: {
-        type: String,
-        enum: ['low', 'medium', 'high'],
-        default: 'medium'
-      },
+      riskTolerance: { type: String, enum: ['low', 'medium', 'high'], default: 'medium' },
       preferredStocks: [String],
       autoTrading: { type: Boolean, default: false }
     }
   },
+
+  // Added automation defaults for fallback
+  automation: {
+    automationEnabled: { type: Boolean, default: false },
+    paperTrading: { type: Boolean, default: true },
+    realTrading: { type: Boolean, default: false },
+    maxTradeAmount: { type: Number, default: 1000 },
+    riskLevel: { type: String, enum: ['low', 'medium', 'high'], default: 'medium' },
+    stopLoss: { type: Number, default: 0.05 },
+    takeProfit: { type: Number, default: 0.1 },
+    maxOpenTrades: { type: Number, default: 5 },
+    tradingHours: {
+      start: { type: String, default: '09:30' },
+      end: { type: String, default: '16:00' }
+    },
+    allowedSymbols: [String],
+    excludedSymbols: [String]
+  },
+
   subscription: {
-    plan: {
-      type: String,
-      enum: ['free', 'basic', 'premium', 'enterprise'],
-      default: 'free'
-    },
-    startDate: {
-      type: Date,
-      default: Date.now
-    },
+    plan: { type: String, enum: ['free', 'basic', 'premium', 'enterprise'], default: 'free' },
+    startDate: { type: Date, default: Date.now },
     endDate: Date,
     features: [String]
   }
-}, {
-  timestamps: true
-});
+}, { timestamps: true });
 
 // Virtual for full name
-userSchema.virtual('fullName').get(function() {
+userSchema.virtual('fullName').get(function () {
   return `${this.firstName} ${this.lastName}`;
 });
 
 // Hash password before saving
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
-  
+  if (typeof this.password === 'string' && /^\$2[aby]\$/.test(this.password)) return next();
   try {
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
@@ -106,25 +77,23 @@ userSchema.pre('save', async function(next) {
   }
 });
 
-// Compare password method
-userSchema.methods.comparePassword = async function(candidatePassword) {
+// Compare password
+userSchema.methods.comparePassword = async function (candidatePassword) {
   return bcrypt.compare(candidatePassword, this.password);
 };
 
 // Increment login attempts
-userSchema.methods.incLoginAttempts = async function() {
+userSchema.methods.incLoginAttempts = async function () {
   this.loginAttempts += 1;
-  
   if (this.loginAttempts >= 5) {
     this.isLocked = true;
-    this.lockUntil = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+    this.lockUntil = new Date(Date.now() + 30 * 60 * 1000);
   }
-  
   await this.save();
 };
 
 // Reset login attempts
-userSchema.methods.resetLoginAttempts = async function() {
+userSchema.methods.resetLoginAttempts = async function () {
   this.loginAttempts = 0;
   this.isLocked = false;
   this.lockUntil = undefined;
@@ -133,36 +102,31 @@ userSchema.methods.resetLoginAttempts = async function() {
 };
 
 // Find by email (with fallback)
-userSchema.statics.findByEmail = async function(email) {
+userSchema.statics.findByEmail = async function (email) {
   try {
-    // Try MongoDB first
     if (mongoose.connection.readyState === 1) {
       return await this.findOne({ email: email.toLowerCase() });
     }
-  } catch (error) {
+  } catch {
     console.log('MongoDB not available, using in-memory storage');
   }
-  
-  // Fallback to in-memory storage
   const user = users.get(email.toLowerCase());
-  if (user) {
-    return new this(user);
-  }
-  return null;
+  return user ? new this(user) : null;
 };
 
-// Save method with fallback
-userSchema.methods.save = async function() {
+// Save with fallback
+userSchema.methods.save = async function () {
   try {
-    // Try MongoDB first
     if (mongoose.connection.readyState === 1) {
       return await mongoose.Model.prototype.save.call(this);
     }
-  } catch (error) {
+  } catch {
     console.log('MongoDB not available, using in-memory storage');
   }
-  
-  // Fallback to in-memory storage
+  if (this.password && !/^\$2[aby]\$/.test(this.password)) {
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
+  }
   if (!this._id) {
     this._id = new mongoose.Types.ObjectId();
   }
@@ -170,43 +134,35 @@ userSchema.methods.save = async function() {
   return this;
 };
 
-// Static method to create new user with fallback
-userSchema.statics.create = async function(userData) {
+// Create with fallback
+userSchema.statics.create = async function (userData) {
   try {
-    // Try MongoDB first
     if (mongoose.connection.readyState === 1) {
       return await this.create(userData);
     }
-  } catch (error) {
+  } catch {
     console.log('MongoDB not available, using in-memory storage');
   }
-  
-  // Fallback to in-memory storage
   const user = new this(userData);
   await user.save();
   return user;
 };
 
 // Find by ID with fallback
-userSchema.statics.findById = async function(id) {
+userSchema.statics.findById = async function (id) {
   try {
-    // Try MongoDB first
     if (mongoose.connection.readyState === 1) {
       return await mongoose.Model.findById.call(this, id);
     }
-  } catch (error) {
+  } catch {
     console.log('MongoDB not available, using in-memory storage');
   }
-  
-  // Fallback to in-memory storage
   for (const user of users.values()) {
     if (user._id.toString() === id.toString()) {
-      // Create a proper Mongoose document-like object
-      const userDoc = new this(user);
-      return userDoc;
+      return new this(user);
     }
   }
   return null;
 };
 
-module.exports = mongoose.model('User', userSchema); 
+module.exports = mongoose.model('User', userSchema);

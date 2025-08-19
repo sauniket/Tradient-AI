@@ -6,6 +6,7 @@ class SocketService {
     this.isConnected = false;
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
+    this.listenersAttached = false;
   }
 
   connect() {
@@ -14,7 +15,7 @@ class SocketService {
     }
 
     const socketUrl = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
-    
+
     this.socket = io(socketUrl, {
       transports: ['websocket', 'polling'],
       autoConnect: true,
@@ -24,7 +25,11 @@ class SocketService {
       timeout: 20000,
     });
 
-    this.setupEventListeners();
+    if (!this.listenersAttached) {
+      this.setupEventListeners();
+      this.listenersAttached = true;
+    }
+
     return this.socket;
   }
 
@@ -45,7 +50,6 @@ class SocketService {
     this.socket.on('connect_error', (error) => {
       console.error('🔌 Connection error:', error);
       this.reconnectAttempts++;
-      
       if (this.reconnectAttempts >= this.maxReconnectAttempts) {
         console.error('🔌 Max reconnection attempts reached');
       }
@@ -57,32 +61,27 @@ class SocketService {
       this.reconnectAttempts = 0;
     });
 
-    // Stock price updates
+    // ===== Server Event Listeners =====
     this.socket.on('stock_update', (data) => {
       console.log('📈 Stock update received:', data);
-      // Emit custom event for components to listen to
       window.dispatchEvent(new CustomEvent('stock_update', { detail: data }));
     });
 
-    // Portfolio updates
     this.socket.on('portfolio_update', (data) => {
       console.log('💼 Portfolio update received:', data);
       window.dispatchEvent(new CustomEvent('portfolio_update', { detail: data }));
     });
 
-    // Trading rule triggers
     this.socket.on('rule_triggered', (data) => {
       console.log('⚡ Trading rule triggered:', data);
       window.dispatchEvent(new CustomEvent('rule_triggered', { detail: data }));
     });
 
-    // Notifications
     this.socket.on('notification', (data) => {
       console.log('🔔 Notification received:', data);
       window.dispatchEvent(new CustomEvent('notification', { detail: data }));
     });
 
-    // Prediction updates
     this.socket.on('prediction_update', (data) => {
       console.log('🤖 Prediction update received:', data);
       window.dispatchEvent(new CustomEvent('prediction_update', { detail: data }));
@@ -94,6 +93,7 @@ class SocketService {
       this.socket.disconnect();
       this.socket = null;
       this.isConnected = false;
+      this.listenersAttached = false;
     }
   }
 
@@ -123,27 +123,23 @@ class SocketService {
     }
   }
 
-  // Subscribe to stock updates
+  // ===== Subscription Methods =====
   subscribeToStock(symbol) {
     this.emit('subscribe_stock', { symbol });
   }
 
-  // Unsubscribe from stock updates
   unsubscribeFromStock(symbol) {
     this.emit('unsubscribe_stock', { symbol });
   }
 
-  // Subscribe to portfolio updates
   subscribeToPortfolio() {
     this.emit('subscribe_portfolio');
   }
 
-  // Unsubscribe from portfolio updates
   unsubscribeFromPortfolio() {
     this.emit('unsubscribe_portfolio');
   }
 
-  // Get connection status
   getConnectionStatus() {
     return {
       isConnected: this.isConnected,
@@ -153,7 +149,8 @@ class SocketService {
   }
 }
 
-// Create singleton instance
+// Create singleton and connect immediately
 const socketService = new SocketService();
+socketService.connect();
 
-export default socketService; 
+export default socketService;

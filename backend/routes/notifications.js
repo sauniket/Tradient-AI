@@ -1,116 +1,114 @@
 const express = require('express');
-const { asyncHandler, AppError } = require('../middleware/errorHandler');
-const { validateNotificationSettings } = require('../utils/validation');
+const mongoose = require('mongoose');
+const { auth } = require('../middleware/auth');
+const Notification = require('../models/Notification');
+const User = require('../models/User');
 
 const router = express.Router();
+const dbOn = () => mongoose.connection.readyState === 1;
 
-// @route   GET /api/v1/notifications
-// @desc    Get user notifications
-// @access  Private
-router.get('/', asyncHandler(async (req, res) => {
-  const { limit = 50, offset = 0, unreadOnly = false } = req.query;
+// ✅ Get all notifications
+router.get('/', auth, async (req, res) => {
+  try {
+    let notifications = [];
 
-  // TODO: Implement notification retrieval from database
-  const notifications = [];
-  const unreadCount = 0;
-
-  res.json({
-    success: true,
-    data: {
-      notifications,
-      unreadCount,
-      total: notifications.length,
-      limit: parseInt(limit),
-      offset: parseInt(offset)
+    if (Notification && dbOn()) {
+      notifications = await Notification.find({ userId: req.user._id })
+        .sort({ createdAt: -1 })
+        .lean();
+    } else {
+      const user = await User.findById(req.user._id).lean();
+      notifications = user?.preferences?.notifications?.offlineList || [];
     }
-  });
-}));
 
-// @route   POST /api/v1/notifications/mark-read
-// @desc    Mark notifications as read
-// @access  Private
-router.post('/mark-read', asyncHandler(async (req, res) => {
-  const { notificationIds, markAll = false } = req.body;
-
-  if (!markAll && (!notificationIds || !Array.isArray(notificationIds))) {
-    throw new AppError('Notification IDs array is required', 400, 'NOTIFICATION_IDS_REQUIRED');
+    res.json({ success: true, data: notifications });
+  } catch (err) {
+    console.error('Error fetching notifications:', err);
+    res.status(500).json({ success: false, message: 'Server error' });
   }
+});
 
-  // TODO: Implement mark as read logic
+// ✅ Create notification
+router.post('/', auth, async (req, res) => {
+  try {
+    const { title, message, type, meta } = req.body;
+    let notification;
 
-  res.json({
-    success: true,
-    message: markAll ? 'All notifications marked as read' : 'Notifications marked as read'
-  });
-}));
+    if (Notification && dbOn()) {
+      notification = await Notification.create({ userId: req.user._id, title, message, type, meta });
+    } else {
+      const user = await User.findById(req.user._id);
+      user.preferences = user.preferences || {};
+      user.preferences.notifications = user.preferences.notifications || {};
+      user.preferences.notifications.offlineList = user.preferences.notifications.offlineList || [];
 
-// @route   DELETE /api/v1/notifications/:notificationId
-// @desc    Delete a notification
-// @access  Private
-router.delete('/:notificationId', asyncHandler(async (req, res) => {
-  const { notificationId } = req.params;
+      notification = {
+        _id: new mongoose.Types.ObjectId(),
+        title,
+        message,
+        type,
+        meta,
+        read: false,
+        createdAt: new Date()
+      };
+      user.preferences.notifications.offlineList.unshift(notification);
+      await user.save();
+    }
 
-  // TODO: Implement notification deletion
-
-  res.json({
-    success: true,
-    message: 'Notification deleted successfully'
-  });
-}));
-
-// @route   PUT /api/v1/notifications/settings
-// @desc    Update notification settings
-// @access  Private
-router.put('/settings', asyncHandler(async (req, res) => {
-  const { error } = validateNotificationSettings(req.body);
-  if (error) {
-    throw new AppError(error.details[0].message, 400, 'VALIDATION_ERROR');
+    res.json({ success: true, data: notification });
+  } catch (err) {
+    console.error('Error creating notification:', err);
+    res.status(500).json({ success: false, message: 'Server error' });
   }
+});
 
-  const {
-    emailAlerts,
-    pushAlerts,
-    tradeNotifications,
-    predictionNotifications
-  } = req.body;
+// ✅ Mark as read
+router.patch('/:id/read', auth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    let updatedNotification;
 
-  // TODO: Implement settings update logic
-  // Update user preferences
-
-  res.json({
-    success: true,
-    message: 'Notification settings updated successfully',
-    data: {
-      emailAlerts,
-      pushAlerts,
-      tradeNotifications,
-      predictionNotifications
+    if (Notification && dbOn()) {
+      updatedNotification = await Notification.findOneAndUpdate(
+        { _id: id, userId: req.user._id },
+        { $set: { read: true } },
+        { new: true }
+      ).lean();
+    } else {
+      const user = await User.findById(req.user._id);
+      const list = user?.preferences?.notifications?.offlineList || [];
+      const notif = list.find(n => n._id.toString() === id);
+      if (notif) notif.read = true;
+      updatedNotification = notif;
+      await user.save();
     }
-  });
-}));
 
-// @route   GET /api/v1/notifications/settings
-// @desc    Get notification settings
-// @access  Private
-router.get('/settings', asyncHandler(async (req, res) => {
-  // TODO: Implement settings retrieval from user preferences
-  const settings = {
-    emailAlerts: true,
-    pushAlerts: false,
-    tradeNotifications: true,
-    predictionNotifications: true,
-    frequency: 'immediate',
-    quietHours: {
-      enabled: false,
-      start: '22:00',
-      end: '08:00'
+    res.json({ success: true, data: updatedNotification });
+  } catch (err) {
+    console.error('Error marking notification as read:', err);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
+
+// ✅ Delete
+router.delete('/:id', auth, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (Notification && dbOn()) {
+      await Notification.deleteOne({ _id: id, userId: req.user._id });
+    } else {
+      const user = await User.findById(req.user._id);
+      const list = user?.preferences?.notifications?.offlineList || [];
+      user.preferences.notifications.offlineList = list.filter(n => n._id.toString() !== id);
+      await user.save();
     }
-  };
 
-  res.json({
-    success: true,
-    data: { settings }
-  });
-}));
+    res.json({ success: true, message: 'Notification deleted' });
+  } catch (err) {
+    console.error('Error deleting notification:', err);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+});
 
-module.exports = router; 
+module.exports = router;
